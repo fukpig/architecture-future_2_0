@@ -1,0 +1,49 @@
+@startuml
+title Data Flow Diagram (уровень контуров и ключевые потоки) — "Будущее 2.0"
+
+' Внешние партнёры
+rectangle "Партнёры-ФАРМА" as pharma
+rectangle "Партнёры-ЭЛЕКТРОНИКА" as devices
+
+' Интеграционный слой
+rectangle "Интеграционный слой\n(Event Mesh + API Gateway)" as integration
+
+' Клинические операции
+rectangle "Клинические операции\n(EHR/EMR, PACS, Inv.)" as clinic
+
+' Платформа данных
+rectangle "Платформа данных\n(Lakehouse, Catalog, DQ, ABAC)" as platform
+
+' Data Products
+rectangle "Gold Data Products\n(по доменам: Клиника, Финтех, Риск, Партнёры)" as products
+
+' BI / Портал
+rectangle "BI / Портал\n(Semantic Layer, Self-Service)" as bi
+
+' Домены
+rectangle "ИИ-сервисы\n(Feature Store, MLflow)" as ai
+rectangle "Риск/Комплаенс\n(KYC/AML/Фрод)" as risk
+rectangle "Финтех-ядро\n(Core Banking, Payments)" as fintech
+rectangle "MDM & ID\n(Master Data Hub)" as mdm
+
+' Потоки данных
+pharma -down-> integration : Catalog/API
+devices -down-> integration : Telemetry
+
+integration -down-> platform : Events/CDC
+
+clinic -down-> platform : ClinicalEvents\nCDC, De-ID Aggregates
+platform -down-> products : Bronze → Silver → Gold
+
+ai -down-> products : De-ID Features\nInference Results
+risk -down-> products : RiskDecision\n(Approve/Review/Hold)
+fintech -down-> products : FinanceEvents\nTransactions
+
+products -down-> bi : Semantic Queries\n(DirectQuery/Import)
+
+' Обратные связи
+ai -up-> clinic : De-ID Results\n(модели, предсказания)
+risk -up-> fintech : Compliance Decisions
+mdm -down-> products : Master keys\nSurrogates
+bi -right-> mdm : Политики доступа (ABAC/RLS)
+@enduml

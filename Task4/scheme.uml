@@ -1,0 +1,55 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Deployment.puml
+
+title Автоматизация развёртывания инфраструктуры (Terraform + IaaS)
+
+'=== Пользователи ===
+Deployment_Node(users, "Интернет пользователи") {
+  Container(users_browser, "Браузер клиента", "HTTP", "Доступ к приложению через ALB")
+}
+
+'=== AWS Cloud (Terraform управляет) ===
+Deployment_Node(aws, "AWS Cloud", "IaaS") {
+
+  Deployment_Node(vpc, "VPC", "10.0.0.0/16") {
+    
+    ' --- Public Subnet ---
+    Deployment_Node(pub, "Public Subnet", "Managed by Terraform") {
+      Container(alb, "ALB", "Application Load Balancer", "Входная точка, HTTP/HTTPS")
+      Container(bastion, "Bastion", "EC2", "SSH-доступ к приватным узлам")
+      Container(nat, "NAT Gateway", "Managed", "Outbound интернет для приватных подсетей")
+    }
+
+    ' --- Private Subnet ---
+    Deployment_Node(priv, "Private Subnet", "Managed by Terraform") {
+      Container(app_asg, "App ASG", "EC2 Auto Scaling Group", "Приложение, масштабируемые узлы")
+      Container(db_vm, "DB VM", "EC2 + EBS", "MariaDB/MySQL, хранение данных")
+    }
+  }
+}
+
+'=== Управление ===
+Deployment_Node(terraform, "Terraform", "IaC") {
+  Container(tf, "Конфигурации Terraform", "main.tf, vars.tf, outputs.tf", "Определяют все ресурсы AWS")
+}
+
+'=== Вручную / CI/CD ===
+Deployment_Node(manual, "CI/CD Pipeline / Ops") {
+  Container(ci_cd, "Deploy pipeline", "Ansible/GitHub Actions", "Деплой приложений, секреты, бэкапы")
+  Container(monitoring, "Мониторинг", "CloudWatch/Prometheus", "Наблюдаемость, алерты")
+}
+
+'=== Связи ===
+Rel(users_browser, alb, "HTTP/HTTPS")
+Rel(alb, app_asg, "Proxy → App port")
+Rel(app_asg, db_vm, "SQL, приватная сеть")
+Rel(bastion, db_vm, "SSH, администрирование")
+Rel(bastion, app_asg, "SSH, отладка")
+Rel(app_asg, nat, "Outbound updates")
+Rel(db_vm, nat, "Outbound updates")
+
+Rel(terraform, aws, "terraform apply → создаёт ресурсы")
+Rel(ci_cd, app_asg, "Деплой приложений")
+Rel(ci_cd, db_vm, "Настройка БД/бэкапы")
+Rel(monitoring, aws, "Метрики/логи")
+@enduml

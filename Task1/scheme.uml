@@ -1,0 +1,77 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+title Целевая архитектура "Будущее 2.0" (через год) — C4 Container Diagram
+
+Person(biz_user, "Бизнес-пользователь", "Аналитик/менеджер")
+Person(operator, "Оператор клиники")
+Person(fintech_emp, "Сотрудник финтех-направления")
+
+System_Boundary(portal, "Портал самообслуживания / Витрина данных") {
+  Container(ui, "Web/UI", "Next.js/React", "Самообслуживание, отчёты") 
+  Container(bff, "API Gateway / BFF", "Kong/Apigee", "Единая точка входа, ABAC")
+  Container(auth, "AuthN/AuthZ", "IAM/SSO", "Управление доступом, ABAC/RLS")
+}
+
+System_Boundary(platform, "Платформа данных (облако)") {
+  Container(lake, "Lakehouse", "Delta/Iceberg", "Хранение Bronze/Silver/Gold")
+  Container(catalog, "Data Catalog & Lineage", "Purview/Glue", "Поиск, метаданные, lineage")
+  Container(airflow, "Оркестратор", "Airflow + dbt", "ETL/ELT пайплайны")
+  Container(kafka, "Event Bus", "Kafka + Schema Registry", "Событийная интеграция")
+  Container(cdc, "CDC/Ingress", "Debezium", "Загрузка из легаси DWH")
+  Container(dq, "DQ & Privacy", "Great Expectations", "Качество данных, De-ID")
+  Container(mdm, "MDM/Reference", "Master Data Hub", "Золотые записи, идентификаторы")
+  Container(finops, "Observability/FinOps", "Prometheus/Grafana", "Мониторинг затрат и SLA")
+}
+
+System_Boundary(domains, "Доменные системы") {
+  Container(clinic_core, "Клинический домен", "EHR/EMR + PACS", "Операционные данные, визиты, инвентарь")
+  Container(clinic_dp, "Клиника Data Product", "dbt/Gold", "Метрики по клинике")
+  Container(ai, "ИИ-сервисы", "MLflow/Feature Store", "Фичи и модели, инференс")
+  Container(fin_core, "Финтех ядро", "Go/Java", "Core banking, платежи")
+  Container(fin_dp, "Финтех Data Product", "dbt/Gold", "Транзакции, выручка, риск")
+  Container(corp_dp, "Корпоративные данные", "dbt/Gold", "HR, MDM, финансы")
+}
+
+System_Boundary(bi, "BI-система") {
+  Container(bi_sem, "BI Semantic Layer", "Power BI/SSAS", "Единый слой метрик")
+  Container(bi_gateway, "BI Gateway", "DirectQuery/Import", "Доступ к витринам")
+}
+
+System_Boundary(legacy, "Легаси (временное)") {
+  Container(legacy_dwh, "SQL Server DWH", "MS SQL 2008", "Read-only, миграция")
+  Container(camel, "Apache Camel", "ESB", "Старая интеграционная шина")
+  Container(pb, "PowerBuilder UI", "Legacy UI", "Клиентский интерфейс операторов")
+}
+
+' Связи
+Rel(biz_user, ui, "Работа с отчётами, дашбордами")
+Rel(operator, pb, "Работа в клинике")
+Rel(fintech_emp, ui, "Финансовые отчёты")
+
+Rel(ui, bff, "REST/gRPC")
+Rel(bff, bi_sem, "Запросы к витринам")
+Rel(bff, catalog, "Поиск датасетов")
+Rel(bff, auth, "Аутентификация/авторизация")
+
+Rel(bi_sem, lake, "Читает Gold")
+Rel(airflow, lake, "Пайплайны Bronze→Silver→Gold")
+Rel(kafka, lake, "События")
+Rel(cdc, lake, "Загрузка CDC из DWH")
+
+Rel(clinic_core, kafka, "ClinicalEvents")
+Rel(clinic_dp, lake, "Формирование Gold")
+Rel(ai, lake, "Фичи/De-ID данные", "De-ID only")
+Rel(fin_core, kafka, "FinanceEvents")
+Rel(fin_dp, lake, "Формирование Gold")
+Rel(corp_dp, lake, "Формирование Gold")
+
+Rel(dq, lake, "Контроль качества")
+Rel(mdm, lake, "Справочники/ключи")
+Rel(auth, bi_sem, "ABAC/RLS")
+
+' Легаси
+Rel(legacy_dwh, cdc, "CDC из SQL Server")
+Rel(camel, kafka, "Мосты событий")
+Rel(pb, legacy_dwh, "Чтение медицинских данных")
+@enduml
